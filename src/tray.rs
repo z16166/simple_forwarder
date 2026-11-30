@@ -123,7 +123,6 @@ pub struct TrayManager {
     traffic_id: tray_icon::menu::MenuId,
     stats: Arc<TrafficStats>,
     is_dialog_open: Arc<AtomicBool>,
-    is_traffic_open: Arc<AtomicBool>,
     traffic_thread_running: Arc<AtomicBool>,
     tracker: Arc<ConnectionTracker>,
 }
@@ -286,7 +285,6 @@ impl TrayManager {
             traffic_id: traffic_id_for_loop,
             stats,
             is_dialog_open: Arc::new(AtomicBool::new(false)),
-            is_traffic_open: Arc::new(AtomicBool::new(false)),
             traffic_thread_running: Arc::new(AtomicBool::new(false)),
             tracker,
         })
@@ -384,9 +382,8 @@ impl TrayManager {
                     } else if event.id == self.traffic_id {
                         // Issue 9: handle real-time traffic window on non-Windows platforms.
                         let tracker = self.tracker.clone();
-                        let want_visible = self.is_traffic_open.clone();
                         let thread_running = self.traffic_thread_running.clone();
-                        traffic_window::open_traffic_window(tracker, want_visible, thread_running);
+                        traffic_window::open_traffic_window(tracker, thread_running);
                     }
                 }
                 std::thread::sleep(Duration::from_millis(100));
@@ -501,9 +498,8 @@ impl TrayManager {
         }
         if event.id == self.traffic_id {
             let tracker = self.tracker.clone();
-            let want_visible = self.is_traffic_open.clone();
             let thread_running = self.traffic_thread_running.clone();
-            traffic_window::open_traffic_window(tracker, want_visible, thread_running);
+            traffic_window::open_traffic_window(tracker, thread_running);
         }
         false
     }

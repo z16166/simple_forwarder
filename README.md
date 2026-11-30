@@ -17,6 +17,7 @@ A high-performance Multi-Protocol Proxy Forwarder written in Rust 2024 Edition.
 - **Run at Startup**: Optional setting in the system tray menu to automatically launch the application on system login via the Windows Registry.
 - **Asynchronous I/O**: High performance using the Tokio runtime.
 - **System Tray support**: Visual traffic indicator (gray/green), autostart toggle, and easy exit menu.
+- **Real-time traffic window**: A live table of every connection, drawn with [CUI](https://github.com/z16166/CUI), a C99 immediate-mode UI library with no dependencies.
 - **Cross-platform**: Support for Windows, macOS, and Linux.
 - **Configurable logging**: Detailed console or file-based logs with local-time support.
 
@@ -67,6 +68,24 @@ The `forward_to` field supports three proxy protocols:
 cargo build --release
 ```
 
+The Real-time Traffic window is drawn with [CUI](https://github.com/z16166/CUI),
+a C99 UI library. This project builds against the `z16166/CUI` fork. CUI is not
+vendored: clone it next to this repository (the default location is `../CUI`),
+or point `CUI_DIR` at its checkout:
+
+```bash
+git clone https://github.com/z16166/CUI.git ../CUI
+```
+
+The window is written against CUI commit `4d6bb67`, which is the revision CI
+builds with; newer revisions may change CUI's API.
+
+The build needs a C compiler (MSVC, GCC or Clang); on Linux it also needs the
+X11 development headers (`libx11-dev`). Every CUI component is compiled into a
+static library and the linker keeps only the ones this app references, so the
+rest of CUI's ~210 components never reach the binary. The system tray is the
+separate `tray-icon` crate and does not depend on the UI library.
+
 On Windows, the application runs as a GUI process by default.
 - **Default (none)**: The application runs silently in the background with no console window. You can interact with it via the system tray.
 - **Console Mode**: If `log_type` is set to `console` in `config.yaml`, a console window will be automatically allocated to show real-time logs.
@@ -80,7 +99,8 @@ On Windows, the application runs as a GUI process by default.
 4. The system tray icon shows:
    - Gray icon: No active traffic
    - Green icon: Active traffic forwarding
-5. Right-click the tray icon and select "Quit" to exit
+5. Select **Real-time Traffic** in the tray menu to open the live table of connections: source, target, the program that opened it, the proxy used, start time, status and the bytes sent and received. The busiest connections are highlighted in green.
+6. Select **Quit** in the tray menu to exit
 
 ## Development
 
@@ -90,6 +110,9 @@ On Windows, the application runs as a GUI process by default.
 # Clone the repository
 git clone https://github.com/z16166/simple_forwarder.git
 cd simple_forwarder
+
+# CUI, the UI library behind the traffic window (or set CUI_DIR)
+git clone https://github.com/z16166/CUI.git ../CUI
 
 # Build
 cargo build --release
