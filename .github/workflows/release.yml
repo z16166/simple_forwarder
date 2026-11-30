@@ -39,7 +39,9 @@ jobs:
             target: aarch64-pc-windows-msvc
             binary_name: simple_forwarder.exe
             archive_ext: .zip
-          - os: macos-14
+          # macOS 14 runners were retired on 2026-11-02; macos-15 is the
+          # supported arm64 image (macos-15-intel below stays the x64 one).
+          - os: macos-15
             target: aarch64-apple-darwin
             binary_name: simple_forwarder
             archive_ext: .zip
