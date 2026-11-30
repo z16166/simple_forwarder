@@ -307,14 +307,6 @@ impl TrayManager {
                 log::debug!("Starting Win32 message loop (thread id={})", tid);
                 let mut hwnd_console = GetConsoleWindow();
                 while GetMessageW(&mut msg, None, 0, 0).as_bool() {
-                    // Drain all pending menu events (non-blocking)
-                    while let Ok(event) = MenuEvent::receiver().try_recv() {
-                        if self.handle_menu_event(&event) {
-                            // Quit requested — break out of message loop.
-                            break;
-                        }
-                    }
-
                     if msg.message == WM_USER + 2 {
                         log::info!("Quit message received, exiting message loop");
                         break;
@@ -325,6 +317,21 @@ impl TrayManager {
                     } else {
                         let _ = TranslateMessage(&msg);
                         DispatchMessageW(&msg);
+                    }
+
+                    // Drain the menu clicks that are queued, *after* dispatching.
+                    // muda queues a MenuEvent from the tray window's own window
+                    // procedure, which runs inside the DispatchMessageW above
+                    // (that is where TrackPopupMenu opens the menu). Draining
+                    // only before the dispatch left a click waiting for the next
+                    // unrelated message to wake GetMessageW, which made the
+                    // first "Real-time Traffic" click feel seconds late.
+                    while let Ok(event) = MenuEvent::receiver().try_recv() {
+                        if self.handle_menu_event(&event) {
+                            // Quit requested — leave the drain, the posted
+                            // WM_USER+2 ends the loop on the next iteration.
+                            break;
+                        }
                     }
                 }
 
