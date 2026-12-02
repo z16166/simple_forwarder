@@ -11,8 +11,8 @@ permissions:
 
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
-  # CUI, the UI library behind the traffic window, is checked out beside the
-  # repository by the "Checkout CUI" step below.
+  # CUI, the UI library behind the traffic and statistics windows, is checked
+  # out beside the repository by the "Checkout CUI" step below.
   CUI_DIR: ${{ github.workspace }}/CUI
 
 jobs:
