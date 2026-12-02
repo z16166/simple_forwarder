@@ -8,6 +8,7 @@ mod matcher;
 mod proxy_client;
 mod proxy_server;
 mod stats;
+mod stats_window;
 mod traffic_window;
 mod tray;
 mod util;

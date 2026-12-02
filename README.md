@@ -18,6 +18,7 @@ A high-performance Multi-Protocol Proxy Forwarder written in Rust 2024 Edition.
 - **Asynchronous I/O**: High performance using the Tokio runtime.
 - **System Tray support**: Visual traffic indicator (gray/green), autostart toggle, and easy exit menu.
 - **Real-time traffic window**: A live table of every connection, drawn with [CUI](https://github.com/z16166/CUI), a C99 immediate-mode UI library with no dependencies.
+- **Traffic Statistics window**: Total direct and proxy traffic, run time and memory usage in a CUI panel that refreshes once a second.
 - **Cross-platform**: Support for Windows, macOS, and Linux.
 - **Configurable logging**: Detailed console or file-based logs with local-time support.
 
@@ -68,16 +69,17 @@ The `forward_to` field supports three proxy protocols:
 cargo build --release
 ```
 
-The Real-time Traffic window is drawn with [CUI](https://github.com/z16166/CUI),
-a C99 UI library. This project builds against the `z16166/CUI` fork. CUI is not
-vendored: clone it next to this repository (the default location is `../CUI`),
-or point `CUI_DIR` at its checkout:
+The Real-time Traffic and Traffic Statistics windows are drawn with
+[CUI](https://github.com/z16166/CUI), a C99 UI library. This project builds
+against the `z16166/CUI` fork. CUI is not vendored: clone it next to this
+repository (the default location is `../CUI`), or point `CUI_DIR` at its
+checkout:
 
 ```bash
 git clone https://github.com/z16166/CUI.git ../CUI
 ```
 
-The window is written against CUI commit `4d6bb67`, which is the revision CI
+The windows are written against CUI commit `4d6bb67`, which is the revision CI
 builds with; newer revisions may change CUI's API.
 
 The build needs a C compiler (MSVC, GCC or Clang); on Linux it also needs the
@@ -100,7 +102,8 @@ On Windows, the application runs as a GUI process by default.
    - Gray icon: No active traffic
    - Green icon: Active traffic forwarding
 5. Select **Real-time Traffic** in the tray menu to open the live table of connections: source, target, the program that opened it, the proxy used, start time, status and the bytes sent and received. The busiest connections are highlighted in green.
-6. Select **Quit** in the tray menu to exit
+6. Select **Traffic Statistics...** to open a panel with the listening address, run time, memory usage, admin status and the direct and proxy byte totals. It refreshes once a second while open.
+7. Select **Quit** in the tray menu to exit
 
 ## Development
 

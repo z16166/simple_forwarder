@@ -1,15 +1,15 @@
-//! Build script: compiles CUI and the small C file that describes the traffic
-//! window.
+//! Build script: compiles CUI and the small C files that describe the traffic
+//! and statistics windows.
 //!
-//! CUI is the UI library behind the Real-time Traffic window. It is not
-//! vendored: set `CUI_DIR` to a CUI checkout, or keep one next to this
-//! repository (the default is `../CUI`).
+//! CUI is the UI library behind the Real-time Traffic and Traffic Statistics
+//! windows. It is not vendored: set `CUI_DIR` to a CUI checkout, or keep one
+//! next to this repository (the default is `../CUI`).
 //!
 //! Every component file goes into one static library, one object file per
 //! component and one COMDAT/section per function, and the linker drops what
 //! the app never references: CUI ships about 210 components, this app uses a
-//! data grid, a heading, a row, a column, some text and an empty state, and
-//! the other 200-odd stay out of the binary.
+//! data grid, cards, a heading, rows, columns, text, badges, buttons and an
+//! empty state, and the other 200-odd stay out of the binary.
 
 use std::path::{Path, PathBuf};
 
@@ -72,6 +72,7 @@ fn build_cui(manifest_dir: &Path) {
     build.include(&include_dir);
     build.include(manifest_dir.join("csrc"));
     build.file(manifest_dir.join("csrc").join("traffic_window.c"));
+    build.file(manifest_dir.join("csrc").join("stats_window.c"));
     for source in cui_sources(&cui_dir) {
         build.file(source);
     }

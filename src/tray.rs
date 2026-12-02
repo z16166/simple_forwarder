@@ -1,6 +1,7 @@
 use crate::config::YamlParseError;
 use crate::connection_tracker::ConnectionTracker;
 use crate::stats::TrafficStats;
+use crate::stats_window;
 use crate::traffic_window;
 use anyhow::Result;
 use std::sync::Arc;
@@ -122,7 +123,7 @@ pub struct TrayManager {
     stats_id: tray_icon::menu::MenuId,
     traffic_id: tray_icon::menu::MenuId,
     stats: Arc<TrafficStats>,
-    is_dialog_open: Arc<AtomicBool>,
+    stats_thread_running: Arc<AtomicBool>,
     traffic_thread_running: Arc<AtomicBool>,
     tracker: Arc<ConnectionTracker>,
 }
@@ -284,7 +285,7 @@ impl TrayManager {
             stats_id: stats_id_for_loop,
             traffic_id: traffic_id_for_loop,
             stats,
-            is_dialog_open: Arc::new(AtomicBool::new(false)),
+            stats_thread_running: Arc::new(AtomicBool::new(false)),
             traffic_thread_running: Arc::new(AtomicBool::new(false)),
             tracker,
         })
@@ -359,33 +360,11 @@ impl TrayManager {
                             log::error!("Failed to open program directory: {}", e);
                         }
                     } else if event.id == self.stats_id {
-                        // Issue 9: handle traffic statistics on non-Windows platforms.
-                        let lock = self.is_dialog_open.clone();
-                        if lock.swap(true, Ordering::SeqCst) {
-                            continue;
-                        }
-                        let stats = self.stats.clone();
-                        std::thread::spawn(move || {
-                            // Non-Windows: log stats to console since there's no MessageBox.
-                            let direct_in =
-                                TrafficStats::format_bytes(stats.direct_rx.load(Ordering::Relaxed));
-                            let direct_out =
-                                TrafficStats::format_bytes(stats.direct_tx.load(Ordering::Relaxed));
-                            let upstream_in = TrafficStats::format_bytes(
-                                stats.upstream_rx.load(Ordering::Relaxed),
-                            );
-                            let upstream_out = TrafficStats::format_bytes(
-                                stats.upstream_tx.load(Ordering::Relaxed),
-                            );
-                            log::info!(
-                                "Traffic Stats — Direct: {}/{} | Proxy: {}/{}",
-                                direct_in,
-                                direct_out,
-                                upstream_in,
-                                upstream_out
-                            );
-                            lock.store(false, Ordering::SeqCst);
-                        });
+                        // The CUI window works on every platform the app builds for.
+                        stats_window::open_stats_window(
+                            self.stats.clone(),
+                            self.stats_thread_running.clone(),
+                        );
                     } else if event.id == self.traffic_id {
                         // Issue 9: handle real-time traffic window on non-Windows platforms.
                         let tracker = self.tracker.clone();
@@ -433,62 +412,7 @@ impl TrayManager {
             return false;
         }
         if event.id == self.stats_id {
-            let lock = self.is_dialog_open.clone();
-            if lock.swap(true, Ordering::SeqCst) {
-                return false;
-            }
-            let stats = self.stats.clone();
-            std::thread::spawn(move || {
-                let mem_kb = TrayManager::get_current_memory_usage_kb();
-                let mem_formatted = TrayManager::format_with_commas(mem_kb);
-                let direct_in = TrafficStats::format_bytes(stats.direct_rx.load(Ordering::Relaxed));
-                let direct_out =
-                    TrafficStats::format_bytes(stats.direct_tx.load(Ordering::Relaxed));
-                let upstream_in =
-                    TrafficStats::format_bytes(stats.upstream_rx.load(Ordering::Relaxed));
-                let upstream_out =
-                    TrafficStats::format_bytes(stats.upstream_tx.load(Ordering::Relaxed));
-                let run_time = TrayManager::format_duration(stats.start_time.elapsed());
-                let admin_line = if crate::is_admin() {
-                    "Privilege: Administrator\n"
-                } else {
-                    ""
-                };
-                let stats_text = format!(
-                    "Listen Address: {}\n\
-                     Run Time: {}\n\
-                     Memory Usage: {} KB (Private Mapping)\n\
-                     {}\
-                     \n\
-                     - Direct Traffic -\n\
-                     Inbound: {}\n\
-                     Outbound: {}\n\n\
-                     - Proxy Traffic -\n\
-                     Inbound: {}\n\
-                     Outbound: {}",
-                    stats.listen_addr,
-                    run_time,
-                    mem_formatted,
-                    admin_line,
-                    direct_in,
-                    direct_out,
-                    upstream_in,
-                    upstream_out
-                );
-                unsafe {
-                    use windows::Win32::UI::WindowsAndMessaging::{
-                        MB_ICONINFORMATION, MB_OK, MessageBoxW,
-                    };
-                    use windows::core::HSTRING;
-                    MessageBoxW(
-                        None,
-                        &HSTRING::from(&stats_text),
-                        &HSTRING::from(&format!("{} Status", APP_NAME)),
-                        MB_OK | MB_ICONINFORMATION,
-                    );
-                }
-                lock.store(false, Ordering::SeqCst);
-            });
+            stats_window::open_stats_window(self.stats.clone(), self.stats_thread_running.clone());
             return false;
         }
         if event.id == self.open_dir_id {
@@ -642,88 +566,6 @@ impl TrayManager {
         }
 
         Ok(rgba)
-    }
-
-    #[cfg(windows)]
-    fn get_current_memory_usage_kb() -> usize {
-        use windows::Win32::System::ProcessStatus::{
-            GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS_EX,
-        };
-        use windows::Win32::System::Threading::GetCurrentProcess;
-
-        let mut counters = PROCESS_MEMORY_COUNTERS_EX::default();
-        unsafe {
-            let handle = GetCurrentProcess();
-            if GetProcessMemoryInfo(
-                handle,
-                &mut counters as *mut _ as *mut _,
-                std::mem::size_of::<PROCESS_MEMORY_COUNTERS_EX>() as u32,
-            )
-            .is_ok()
-            {
-                return counters.PrivateUsage / 1024;
-            }
-        }
-        0
-    }
-
-    #[cfg(not(windows))]
-    fn get_current_memory_usage_kb() -> usize {
-        0
-    }
-
-    fn format_with_commas(n: usize) -> String {
-        let s = n.to_string();
-        let mut result = String::new();
-        let bytes = s.as_bytes();
-        let len = bytes.len();
-        for (i, &b) in bytes.iter().enumerate() {
-            if i > 0 && (len - i).is_multiple_of(3) {
-                result.push(',');
-            }
-            result.push(b as char);
-        }
-        result
-    }
-
-    fn format_duration(duration: Duration) -> String {
-        let secs = duration.as_secs();
-        if secs == 0 {
-            return "0 seconds".to_string();
-        }
-
-        let days = secs / 86400;
-        let hours = (secs % 86400) / 3600;
-        let minutes = (secs % 3600) / 60;
-        let seconds = secs % 60;
-
-        let mut parts = Vec::new();
-        if days > 0 {
-            parts.push(format!("{} day{}", days, if days > 1 { "s" } else { "" }));
-        }
-        if hours > 0 {
-            parts.push(format!(
-                "{} hour{}",
-                hours,
-                if hours > 1 { "s" } else { "" }
-            ));
-        }
-        if minutes > 0 {
-            parts.push(format!(
-                "{} minute{}",
-                minutes,
-                if minutes > 1 { "s" } else { "" }
-            ));
-        }
-        if seconds > 0 {
-            parts.push(format!(
-                "{} second{}",
-                seconds,
-                if seconds > 1 { "s" } else { "" }
-            ));
-        }
-
-        parts.join(" ")
     }
 
     #[cfg(windows)]
